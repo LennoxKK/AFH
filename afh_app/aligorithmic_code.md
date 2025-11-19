@@ -13,6 +13,7 @@ Hello, so let's do some improvements in the code existing: I will lay down some 
 12. If you are updating more than two part kindly, always give the full code with proper explanations in the comments and after the code.
 13. REPEATING STEP 2 FOR EMPHASIS - ALWAYS ASK FOR THE CURRENT CODE.
 14. Always show what how you have understood before you requesting for permission to proceed so that you are specific in makeing improvements.
+15. ALWAYS GIVE CODE THAT CAN ADAPT TO ANY CHANGES, LOOK FOR OPTIONS THAT ARE VERSETILE AND CANNOT CAUSE INCOMPATIBILITY OR BREAK WHEN IT COMES TO EDGE CASES OR OTHER IMPROVEMENTS .
 
 
 

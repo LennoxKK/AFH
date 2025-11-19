@@ -1,10 +1,11 @@
-// lib/screens/yoruba_review_screen.dart
+// lib/screens/yoruba_review_screen.dart - COMPLETE SUBMISSION WITH TIMING
 
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../managers/questions_manager.dart';
 import '../models/yoruba_questions.dart';
 import '../services/yoruba_question_service.dart';
+import '../theme/app_theme.dart';
 
 class YorubaReviewScreen extends StatefulWidget {
   final List<YorubaAnswer> answers;
@@ -12,6 +13,7 @@ class YorubaReviewScreen extends StatefulWidget {
   final String diseaseName;
   final VoidCallback onSubmissionComplete;
   final List<YorubaQuestion> questions;
+  final Duration? totalSurveyDuration; // NEW: Survey timing data
 
   const YorubaReviewScreen({
     Key? key,
@@ -20,6 +22,7 @@ class YorubaReviewScreen extends StatefulWidget {
     required this.diseaseName,
     required this.onSubmissionComplete,
     required this.questions,
+    this.totalSurveyDuration, // NEW
   }) : super(key: key);
 
   @override
@@ -31,16 +34,14 @@ class _YorubaReviewScreenState extends State<YorubaReviewScreen> {
   bool _isExporting = false;
   String _locationStatus = 'Getting location...';
   bool _showLocationStatus = false;
-  
-  // Track edited answers
+
   late Map<int, String> _editedAnswers;
 
   @override
   void initState() {
     super.initState();
     _questionService = YorubaQuestionService();
-    
-    // Initialize edited answers from current answers
+
     _editedAnswers = {};
     for (var answer in widget.answers) {
       _editedAnswers[answer.questionId] = answer.answerText;
@@ -57,22 +58,33 @@ class _YorubaReviewScreenState extends State<YorubaReviewScreen> {
     });
   }
 
+  // NEW: Format duration for display
+  String _formatDuration(Duration? duration) {
+    if (duration == null) return '--:--';
+    final minutes = duration.inMinutes;
+    final seconds = duration.inSeconds % 60;
+    return '${minutes}m ${seconds}s';
+  }
+
   Future<void> _handleExport() async {
     if (_editedAnswers.isEmpty) {
       _showError('Please answer at least one question before exporting.');
       return;
     }
 
-    setState(() => _isExporting = true);
-    setState(() => _showLocationStatus = true);
+    setState(() {
+      _isExporting = true;
+      _showLocationStatus = true;
+    });
 
     try {
-      // Get current location (optional)
-      Map<String, double>? location = await _questionService.getCurrentLocation();
-      
+      // Get location
+      Map<String, double>? location = await _questionService
+          .getCurrentLocation();
+
       if (mounted) {
         setState(() {
-          _locationStatus = location != null 
+          _locationStatus = location != null
               ? '📍 Location: ${location['latitude']?.toStringAsFixed(4)}, ${location['longitude']?.toStringAsFixed(4)}'
               : '📍 Location: Not available';
         });
@@ -82,7 +94,7 @@ class _YorubaReviewScreenState extends State<YorubaReviewScreen> {
 
       if (!mounted) return;
 
-      // Build answers array from edited answers
+      // Build answers from edited data
       final answersToExport = _editedAnswers.entries.map((entry) {
         return YorubaAnswer(
           questionId: entry.key,
@@ -133,7 +145,7 @@ class _YorubaReviewScreenState extends State<YorubaReviewScreen> {
             Text(
               'Success!',
               style: TextStyle(
-                color: Colors.grey[800],
+                color: AppTheme.darkGreen,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -144,10 +156,54 @@ class _YorubaReviewScreenState extends State<YorubaReviewScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Your ${widget.diseaseName} survey has been exported to CSV.',
+              'Your ${widget.diseaseName} survey has been exported successfully.',
               style: TextStyle(color: Colors.grey[700], fontSize: 15),
             ),
-            SizedBox(height: 12),
+            SizedBox(height: 16),
+
+            // NEW: Display timing information
+            if (widget.totalSurveyDuration != null) ...[
+              Container(
+                padding: EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppTheme.accentGreen.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: AppTheme.accentGreen.withOpacity(0.3),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.timer, color: AppTheme.accentGreen, size: 20),
+                    SizedBox(width: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Survey Duration',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey[600],
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        Text(
+                          _formatDuration(widget.totalSurveyDuration),
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.accentGreen,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: 12),
+            ],
+
+            // File info
             Container(
               padding: EdgeInsets.all(8),
               decoration: BoxDecoration(
@@ -168,10 +224,12 @@ class _YorubaReviewScreenState extends State<YorubaReviewScreen> {
                   SizedBox(height: 4),
                   Text(
                     '📊 Size: ${_questionService.getFileSizeString(csvFile.lengthSync())}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.grey[600],
-                    ),
+                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    '✅ ${_editedAnswers.length} questions answered',
+                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                   ),
                 ],
               ),
@@ -181,11 +239,11 @@ class _YorubaReviewScreenState extends State<YorubaReviewScreen> {
         actions: [
           ElevatedButton(
             onPressed: () {
-              Navigator.of(context).pop();
-              widget.onSubmissionComplete();
+              Navigator.of(context).pop(); // Close dialog
+              widget.onSubmissionComplete(); // Trigger callback
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.green.shade600,
+              backgroundColor: AppTheme.primaryGreen,
               foregroundColor: Colors.white,
               padding: EdgeInsets.symmetric(horizontal: 24, vertical: 12),
             ),
@@ -202,6 +260,11 @@ class _YorubaReviewScreenState extends State<YorubaReviewScreen> {
         content: Text(message),
         backgroundColor: Colors.red,
         duration: Duration(seconds: 4),
+        action: SnackBarAction(
+          label: 'Dismiss',
+          textColor: Colors.white,
+          onPressed: () {},
+        ),
       ),
     );
   }
@@ -211,7 +274,7 @@ class _YorubaReviewScreenState extends State<YorubaReviewScreen> {
     return WillPopScope(
       onWillPop: () async => !_isExporting,
       child: Scaffold(
-        backgroundColor: Color(0xFFF8F9FA),
+        backgroundColor: AppTheme.lightGreen,
         appBar: _buildAppBar(),
         body: _buildBody(),
       ),
@@ -225,11 +288,11 @@ class _YorubaReviewScreenState extends State<YorubaReviewScreen> {
         style: TextStyle(
           fontWeight: FontWeight.w600,
           fontSize: 18,
-          color: Colors.grey[800],
+          color: AppTheme.darkGreen,
         ),
       ),
       backgroundColor: Colors.white,
-      foregroundColor: Colors.grey[800],
+      foregroundColor: AppTheme.darkGreen,
       elevation: 0,
       leading: _isExporting
           ? null
@@ -243,16 +306,34 @@ class _YorubaReviewScreenState extends State<YorubaReviewScreen> {
   Widget _buildBody() {
     return Column(
       children: [
+        // Progress indicator when exporting
         if (_isExporting) ...[
           Container(
             padding: EdgeInsets.symmetric(vertical: 12),
             color: Colors.white,
-            child: LinearProgressIndicator(
-              backgroundColor: Colors.grey[200],
-              valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF1A73E8)),
+            child: Column(
+              children: [
+                LinearProgressIndicator(
+                  backgroundColor: Colors.grey[200],
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    AppTheme.primaryGreen,
+                  ),
+                ),
+                SizedBox(height: 8),
+                Text(
+                  'Exporting survey data...',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.darkGreen,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
+
+        // Location status
         if (_showLocationStatus) ...[
           Container(
             padding: EdgeInsets.all(12),
@@ -270,18 +351,24 @@ class _YorubaReviewScreenState extends State<YorubaReviewScreen> {
                     height: 16,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF1A73E8)),
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        AppTheme.primaryGreen,
+                      ),
                     ),
                   )
                 else
-                  Icon(Icons.location_on, color: Color(0xFF1A73E8), size: 16),
+                  Icon(
+                    Icons.location_on,
+                    color: AppTheme.primaryGreen,
+                    size: 16,
+                  ),
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     _locationStatus,
                     style: TextStyle(
                       fontSize: 13,
-                      color: Color(0xFF1A73E8),
+                      color: AppTheme.darkGreen,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -290,6 +377,15 @@ class _YorubaReviewScreenState extends State<YorubaReviewScreen> {
             ),
           ),
         ],
+
+        // NEW: Survey summary card
+        _SurveySummaryCard(
+          totalQuestions: widget.questions.length,
+          answeredQuestions: _editedAnswers.length,
+          surveyDuration: widget.totalSurveyDuration,
+        ),
+
+        // Questions list
         Expanded(
           child: ListView.builder(
             padding: EdgeInsets.all(12),
@@ -301,17 +397,24 @@ class _YorubaReviewScreenState extends State<YorubaReviewScreen> {
               return _AnswerReviewCard(
                 question: question,
                 currentAnswer: currentAnswer,
-                onEdit: _isExporting ? null : (newAnswer) => _editAnswer(question.id, newAnswer),
+                questionNumber: index + 1,
+                onEdit: _isExporting
+                    ? null
+                    : (newAnswer) => _editAnswer(question.id, newAnswer),
               );
             },
           ),
         ),
+
         _buildBottomBar(),
       ],
     );
   }
 
   Widget _buildBottomBar() {
+    final completionRate =
+        (_editedAnswers.length / widget.questions.length * 100).round();
+
     return Container(
       padding: EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -324,40 +427,90 @@ class _YorubaReviewScreenState extends State<YorubaReviewScreen> {
           ),
         ],
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: _isExporting ? null : () => Navigator.of(context).pop(),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.grey[700],
-                side: BorderSide(color: Colors.grey[400]!),
-                padding: EdgeInsets.symmetric(vertical: 12),
+          // Completion indicator
+          Row(
+            children: [
+              Icon(
+                completionRate == 100 ? Icons.check_circle : Icons.info_outline,
+                color: completionRate == 100
+                    ? AppTheme.accentGreen
+                    : Colors.orange,
+                size: 20,
               ),
-              child: Text('Back'),
-            ),
+              SizedBox(width: 8),
+              Text(
+                '$completionRate% Complete (${_editedAnswers.length}/${widget.questions.length})',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: completionRate == 100
+                      ? AppTheme.accentGreen
+                      : Colors.orange,
+                ),
+              ),
+            ],
           ),
-          SizedBox(width: 12),
-          Expanded(
-            child: ElevatedButton(
-              onPressed: _isExporting ? null : _handleExport,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Color(0xFF1A73E8),
-                foregroundColor: Colors.white,
-                padding: EdgeInsets.symmetric(vertical: 12),
-                disabledBackgroundColor: Colors.grey[300],
+          SizedBox(height: 12),
+
+          // Buttons
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _isExporting
+                      ? null
+                      : () => Navigator.of(context).pop(),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.darkGreen,
+                    side: BorderSide(color: AppTheme.darkGreen),
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  child: Text('Back'),
+                ),
               ),
-              child: _isExporting
-                  ? SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                      ),
-                    )
-                  : Text('Export CSV'),
-            ),
+              SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: ElevatedButton(
+                  onPressed: _isExporting ? null : _handleExport,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primaryGreen,
+                    foregroundColor: Colors.white,
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    disabledBackgroundColor: Colors.grey[300],
+                  ),
+                  child: _isExporting
+                      ? Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  Colors.white,
+                                ),
+                              ),
+                            ),
+                            SizedBox(width: 12),
+                            Text('Exporting...'),
+                          ],
+                        )
+                      : Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.file_download, size: 20),
+                            SizedBox(width: 8),
+                            Text('Export CSV'),
+                          ],
+                        ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -365,14 +518,148 @@ class _YorubaReviewScreenState extends State<YorubaReviewScreen> {
   }
 }
 
+// ============================================================================
+// NEW: SURVEY SUMMARY CARD
+// ============================================================================
+
+class _SurveySummaryCard extends StatelessWidget {
+  final int totalQuestions;
+  final int answeredQuestions;
+  final Duration? surveyDuration;
+
+  const _SurveySummaryCard({
+    required this.totalQuestions,
+    required this.answeredQuestions,
+    this.surveyDuration,
+  });
+
+  String _formatDuration(Duration? duration) {
+    if (duration == null) return '--:--';
+    final minutes = duration.inMinutes;
+    final seconds = duration.inSeconds % 60;
+    return '${minutes}m ${seconds}s';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final completionRate = (answeredQuestions / totalQuestions * 100).round();
+
+    return Container(
+      margin: EdgeInsets.all(12),
+      padding: EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Survey Summary',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: AppTheme.darkGreen,
+            ),
+          ),
+          SizedBox(height: 12),
+
+          Row(
+            children: [
+              Expanded(
+                child: _SummaryItem(
+                  icon: Icons.quiz,
+                  label: 'Questions',
+                  value: '$answeredQuestions/$totalQuestions',
+                  color: AppTheme.primaryGreen,
+                ),
+              ),
+              SizedBox(width: 12),
+              Expanded(
+                child: _SummaryItem(
+                  icon: Icons.percent,
+                  label: 'Complete',
+                  value: '$completionRate%',
+                  color: AppTheme.accentGreen,
+                ),
+              ),
+              if (surveyDuration != null) ...[
+                SizedBox(width: 12),
+                Expanded(
+                  child: _SummaryItem(
+                    icon: Icons.timer,
+                    label: 'Duration',
+                    value: _formatDuration(surveyDuration),
+                    color: Colors.blue[700]!,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color color;
+
+  const _SummaryItem({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withOpacity(0.3)),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 24),
+          SizedBox(height: 6),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+          Text(label, style: TextStyle(fontSize: 11, color: Colors.grey[600])),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// ANSWER REVIEW CARD (Enhanced with question number)
+// ============================================================================
+
 class _AnswerReviewCard extends StatelessWidget {
   final YorubaQuestion question;
   final String? currentAnswer;
+  final int questionNumber;
   final Function(String)? onEdit;
 
   const _AnswerReviewCard({
     required this.question,
     required this.currentAnswer,
+    required this.questionNumber,
     this.onEdit,
   });
 
@@ -384,16 +671,18 @@ class _AnswerReviewCard extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: currentAnswer != null ? Color(0xFF1A73E8) : Colors.grey[300]!,
+          color: currentAnswer != null
+              ? AppTheme.primaryGreen
+              : Colors.grey[300]!,
           width: currentAnswer != null ? 2 : 1,
         ),
         boxShadow: currentAnswer != null
             ? [
                 BoxShadow(
-                  color: Color(0xFF1A73E8).withOpacity(0.1),
+                  color: AppTheme.primaryGreen.withOpacity(0.1),
                   blurRadius: 8,
                   offset: Offset(0, 2),
-                )
+                ),
               ]
             : [],
       ),
@@ -401,32 +690,59 @@ class _AnswerReviewCard extends StatelessWidget {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Q: ${question.questionText}',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: Colors.grey[800],
+            // Question number badge
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: currentAnswer != null
+                    ? AppTheme.accentGreen.withOpacity(0.2)
+                    : Colors.grey[200],
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                'Question $questionNumber',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: currentAnswer != null
+                      ? AppTheme.accentGreen
+                      : Colors.grey[600],
+                ),
               ),
             ),
             SizedBox(height: 8),
+
+            Text(
+              question.questionText,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.darkGreen,
+              ),
+            ),
+            SizedBox(height: 8),
+
             if (currentAnswer != null)
               Container(
                 padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: Color(0xFF1A73E8).withOpacity(0.1),
+                  color: AppTheme.primaryGreen.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.check_circle, color: Color(0xFF1A73E8), size: 16),
+                    Icon(
+                      Icons.check_circle,
+                      color: AppTheme.primaryGreen,
+                      size: 16,
+                    ),
                     SizedBox(width: 6),
                     Text(
                       'A: $currentAnswer',
                       style: TextStyle(
                         fontSize: 13,
-                        color: Color(0xFF1A73E8),
+                        color: AppTheme.primaryGreen,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -474,11 +790,13 @@ class _AnswerReviewCard extends StatelessWidget {
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                color: isSelected ? Color(0xFF1A73E8) : Colors.grey[300]!,
+                                color: isSelected
+                                    ? AppTheme.primaryGreen
+                                    : Colors.grey[300]!,
                                 width: isSelected ? 2 : 1,
                               ),
                               color: isSelected
-                                  ? Color(0xFF1A73E8).withOpacity(0.1)
+                                  ? AppTheme.primaryGreen.withOpacity(0.1)
                                   : Colors.grey[50],
                             ),
                             child: Row(
@@ -488,13 +806,19 @@ class _AnswerReviewCard extends StatelessWidget {
                                     option,
                                     style: TextStyle(
                                       fontSize: 14,
-                                      color: Colors.grey[800],
-                                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                                      color: AppTheme.darkGreen,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w600
+                                          : FontWeight.normal,
                                     ),
                                   ),
                                 ),
                                 if (isSelected)
-                                  Icon(Icons.check_circle, color: Color(0xFF1A73E8), size: 20),
+                                  Icon(
+                                    Icons.check_circle,
+                                    color: AppTheme.primaryGreen,
+                                    size: 20,
+                                  ),
                               ],
                             ),
                           ),

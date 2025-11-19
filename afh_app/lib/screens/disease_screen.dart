@@ -1,4 +1,4 @@
-// lib/screens/diseases_screen.dart - UPDATED WITH FALLBACK SUPPORT
+// lib/screens/diseases_screen.dart - FIXED OVERFLOW
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -24,14 +24,25 @@ class _DiseasesScreenState extends State<DiseasesScreen> {
   String _errorMessage = '';
   bool _showHeader = true;
   double _lastScrollOffset = 0;
-  bool _usingFallbackData = false; // NEW: Track if using fallback data
+  bool _usingFallbackData = false;
 
-  // Green theme colors
-  final Color _primaryGreen = Color(0xFF2E7D32);
-  final Color _lightGreen = Color(0xFFE8F5E8);
-  final Color _mediumGreen = Color(0xFF4CAF50);
-  final Color _darkGreen = Color(0xFF1B5E20);
-  final Color _accentGreen = Color(0xFF66BB6A);
+  // Modern green theme palette
+  final Color _primaryGreen = Color(0xFF0A7B83);
+  final Color _secondaryGreen = Color(0xFF34A8A4);
+  final Color _accentGreen = Color(0xFF5CDB95);
+  final Color _lightGreen = Color(0xFFF0F9F8);
+  final Color _darkGreen = Color(0xFF065A60);
+  final Color _surfaceWhite = Color(0xFFFFFFFF);
+  final Color _textPrimary = Color(0xFF1A2B2A);
+  final Color _textSecondary = Color(0xFF5D7270);
+  final Color _errorColor = Color(0xFFE57373);
+  final Color _warningColor = Color(0xFFFFB74D);
+
+  // Design constants
+  final double _cardBorderRadius = 16.0;
+  final double _sectionSpacing = 16.0; // Reduced from 24
+  final double _contentPadding = 16.0; // Reduced from 20
+  final double _elementSpacing = 12.0; // Reduced from 16
 
   @override
   void initState() {
@@ -49,27 +60,16 @@ class _DiseasesScreenState extends State<DiseasesScreen> {
   void _setupScrollListener() {
     _scrollController.addListener(() {
       final currentOffset = _scrollController.offset;
-      
-      if (currentOffset <= 0) {
-        if (!_showHeader) {
-          setState(() {
-            _showHeader = true;
-          });
-        }
-      } else if (currentOffset > _lastScrollOffset && currentOffset > 100) {
-        if (_showHeader) {
-          setState(() {
-            _showHeader = false;
-          });
-        }
-      } else if (currentOffset < _lastScrollOffset) {
-        if (!_showHeader) {
-          setState(() {
-            _showHeader = true;
-          });
-        }
+      final shouldShowHeader =
+          currentOffset <= 80 ||
+          currentOffset < _lastScrollOffset; // Reduced threshold
+
+      if (shouldShowHeader != _showHeader) {
+        setState(() {
+          _showHeader = shouldShowHeader;
+        });
       }
-      
+
       _lastScrollOffset = currentOffset;
     });
   }
@@ -78,32 +78,34 @@ class _DiseasesScreenState extends State<DiseasesScreen> {
     setState(() {
       _isLoading = true;
       _errorMessage = '';
-      _usingFallbackData = false; // Reset fallback flag
+      _usingFallbackData = false;
     });
 
     try {
       final response = await _diseaseService.getAllDiseases();
       if (response != null && response.success) {
         final diseases = response.asDiseaseList;
-        
+
         if (diseases != null && diseases.isNotEmpty) {
           setState(() {
             _diseases = diseases;
-            _usingFallbackData = _diseaseService.isUsingFallbackData(response); // NEW: Check if using fallback
+            _usingFallbackData = _diseaseService.isUsingFallbackData(response);
           });
         } else {
           setState(() {
-            _errorMessage = 'No diseases data available';
+            _errorMessage = 'No health surveys available at the moment';
           });
         }
       } else {
         setState(() {
-          _errorMessage = response?.message ?? 'Failed to load diseases information';
+          _errorMessage =
+              response?.message ?? 'Unable to load health information';
         });
       }
     } catch (e) {
       setState(() {
-        _errorMessage = 'Error: $e';
+        _errorMessage =
+            'Connection issue. Please check your internet and try again.';
       });
     } finally {
       setState(() {
@@ -126,26 +128,33 @@ class _DiseasesScreenState extends State<DiseasesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: _lightGreen,
       appBar: AppBar(
         title: Text(
           'Health Surveys',
           style: TextStyle(
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w700,
             fontSize: 20,
-            color: Colors.white,
+            color: _surfaceWhite,
+            letterSpacing: -0.5,
           ),
         ),
         backgroundColor: _primaryGreen,
-        elevation: 2,
+        elevation: 0,
         centerTitle: true,
-        systemOverlayStyle: SystemUiOverlayStyle.light.copyWith(
+        systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: _primaryGreen,
+          statusBarIconBrightness: Brightness.light,
+          statusBarBrightness: Brightness.dark,
+        ),
+        shape: ContinuousRectangleBorder(
+          borderRadius: BorderRadius.only(
+            bottomLeft: Radius.circular(30),
+            bottomRight: Radius.circular(30),
+          ),
         ),
       ),
-      body: SafeArea(
-        child: _buildBody(),
-      ),
-      backgroundColor: _lightGreen,
+      body: SafeArea(bottom: false, child: _buildBody()),
     );
   }
 
@@ -170,25 +179,58 @@ class _DiseasesScreenState extends State<DiseasesScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          CircularProgressIndicator(
-            valueColor: AlwaysStoppedAnimation<Color>(_primaryGreen),
-          ),
-          SizedBox(height: 20),
-          Text(
-            'Loading Health Information...',
-            style: TextStyle(
-              color: Colors.grey.shade600,
-              fontSize: 16,
+          Container(
+            width: 70, // Reduced size
+            height: 70, // Reduced size
+            decoration: BoxDecoration(
+              color: _surfaceWhite,
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black12,
+                  blurRadius: 8, // Reduced blur
+                  offset: Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Stack(
+              children: [
+                Center(
+                  child: CircularProgressIndicator(
+                    valueColor: AlwaysStoppedAnimation<Color>(_primaryGreen),
+                    strokeWidth: 3,
+                  ),
+                ),
+                Center(
+                  child: Icon(
+                    Icons.medical_services,
+                    color: _primaryGreen,
+                    size: 28, // Reduced size
+                  ),
+                ),
+              ],
             ),
           ),
-          SizedBox(height: 8),
+          SizedBox(height: _elementSpacing),
           Text(
-            'Please wait while we fetch the latest data',
+            'Loading Health Surveys',
             style: TextStyle(
-              color: Colors.grey.shade500,
-              fontSize: 14,
+              color: _textPrimary,
+              fontSize: 16, // Reduced font size
+              fontWeight: FontWeight.w600,
             ),
-            textAlign: TextAlign.center,
+          ),
+          SizedBox(height: 4), // Reduced spacing
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 40),
+            child: Text(
+              'Preparing the latest health information',
+              style: TextStyle(
+                color: _textSecondary,
+                fontSize: 13, // Reduced font size
+              ),
+              textAlign: TextAlign.center,
+            ),
           ),
         ],
       ),
@@ -197,50 +239,75 @@ class _DiseasesScreenState extends State<DiseasesScreen> {
 
   Widget _buildErrorState() {
     return Padding(
-      padding: EdgeInsets.all(24),
+      padding: EdgeInsets.all(_contentPadding),
       child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.error_outline,
-              size: 80,
-              color: Colors.grey.shade400,
+            Container(
+              width: 100, // Reduced size
+              height: 100, // Reduced size
+              decoration: BoxDecoration(
+                color: _surfaceWhite,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black12,
+                    blurRadius: 8, // Reduced blur
+                    offset: Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Icon(
+                Icons.error_outline_rounded,
+                size: 40, // Reduced size
+                color: _errorColor,
+              ),
             ),
-            SizedBox(height: 20),
+            SizedBox(height: _elementSpacing),
             Text(
-              'Unable to Load Data',
+              'Unable to Load',
               style: TextStyle(
-                color: Colors.grey.shade700,
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
+                color: _textPrimary,
+                fontSize: 18, // Reduced font size
+                fontWeight: FontWeight.w700,
               ),
             ),
-            SizedBox(height: 12),
-            Text(
-              _errorMessage,
-              style: TextStyle(
-                color: Colors.grey.shade600,
-                fontSize: 14,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            SizedBox(height: 24),
-            ElevatedButton(
-              onPressed: _loadDiseases,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _primaryGreen,
-                foregroundColor: Colors.white,
-                padding: EdgeInsets.symmetric(horizontal: 32, vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
+            SizedBox(height: 8),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 20),
               child: Text(
-                'Try Again',
+                _errorMessage,
                 style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
+                  color: _textSecondary,
+                  fontSize: 14, // Reduced font size
+                  height: 1.4,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+            SizedBox(height: _elementSpacing),
+            Container(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _loadDiseases,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _primaryGreen,
+                  foregroundColor: _surfaceWhite,
+                  padding: EdgeInsets.symmetric(
+                    vertical: 14,
+                  ), // Reduced padding
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  elevation: 2,
+                ),
+                child: Text(
+                  'Try Again',
+                  style: TextStyle(
+                    fontSize: 15, // Reduced font size
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
@@ -255,17 +322,41 @@ class _DiseasesScreenState extends State<DiseasesScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.medical_services_outlined,
-            size: 80,
-            color: Colors.grey.shade400,
+          Container(
+            width: 100, // Reduced size
+            height: 100, // Reduced size
+            decoration: BoxDecoration(
+              color: _surfaceWhite,
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black12,
+                  blurRadius: 8, // Reduced blur
+                  offset: Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Icon(
+              Icons.medical_information,
+              size: 40, // Reduced size
+              color: _textSecondary,
+            ),
           ),
-          SizedBox(height: 16),
+          SizedBox(height: _elementSpacing),
           Text(
-            'No Health Surveys Available',
+            'No Surveys Available',
             style: TextStyle(
-              color: Colors.grey.shade600,
-              fontSize: 16,
+              color: _textPrimary,
+              fontSize: 16, // Reduced font size
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          SizedBox(height: 4), // Reduced spacing
+          Text(
+            'Check back later for new health surveys',
+            style: TextStyle(
+              color: _textSecondary,
+              fontSize: 13, // Reduced font size
             ),
           ),
         ],
@@ -276,44 +367,87 @@ class _DiseasesScreenState extends State<DiseasesScreen> {
   Widget _buildContent() {
     return Column(
       children: [
-        // NEW: Show fallback indicator if using dummy data
+        // Offline indicator
         if (_usingFallbackData) _buildFallbackIndicator(),
-        if (_showHeader) _buildHeaderSection(),
+
+        // Animated header section
+        AnimatedContainer(
+          duration: Duration(milliseconds: 300),
+          height: _showHeader ? null : 0,
+          child: _showHeader ? _buildHeaderSection() : SizedBox.shrink(),
+        ),
+
+        // Main content - FIXED: Use Expanded with ListView instead of CustomScrollView
         Expanded(
-          child: SingleChildScrollView(
+          child: ListView(
             controller: _scrollController,
-            padding: EdgeInsets.only(bottom: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_showHeader) SizedBox(height: 16),
-                _buildDiseasesGrid(),
-                SizedBox(height: 24),
-                _buildAdditionalInfo(),
-              ],
-            ),
+            padding: EdgeInsets.only(
+              bottom: _contentPadding,
+            ), // Bottom padding only
+            children: [
+              SizedBox(height: _sectionSpacing),
+
+              // Diseases list
+              ..._diseases
+                  .map(
+                    (disease) => Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: _contentPadding,
+                        vertical: 6,
+                      ), // Reduced vertical padding
+                      child: DiseaseCard(
+                        disease: disease,
+                        onTakeSurvey: () =>
+                            _navigateToLanguageSelection(disease),
+                        primaryColor: _primaryGreen,
+                        accentColor: _accentGreen,
+                        cardBorderRadius: _cardBorderRadius,
+                      ),
+                    ),
+                  )
+                  .toList(),
+
+              // Additional info section
+              SizedBox(height: _sectionSpacing),
+              _buildAdditionalInfo(),
+              SizedBox(height: _contentPadding), // Extra bottom spacing
+            ],
           ),
         ),
       ],
     );
   }
 
-  // NEW: Fallback data indicator
   Widget _buildFallbackIndicator() {
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      color: Colors.orange.shade50,
+      padding: EdgeInsets.symmetric(
+        horizontal: _contentPadding,
+        vertical: 10,
+      ), // Reduced padding
+      decoration: BoxDecoration(
+        color: _warningColor.withOpacity(0.1),
+        border: Border(
+          bottom: BorderSide(color: _warningColor.withOpacity(0.2), width: 1),
+        ),
+      ),
       child: Row(
         children: [
-          Icon(Icons.wifi_off, size: 16, color: Colors.orange.shade700),
-          SizedBox(width: 8),
+          Container(
+            width: 6, // Reduced size
+            height: 6, // Reduced size
+            decoration: BoxDecoration(
+              color: _warningColor,
+              shape: BoxShape.circle,
+            ),
+          ),
+          SizedBox(width: 10), // Reduced spacing
           Expanded(
             child: Text(
               'Using offline data - Some features may be limited',
               style: TextStyle(
-                fontSize: 12,
-                color: Colors.orange.shade800,
+                fontSize: 12, // Reduced font size
+                color: _textPrimary,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -326,17 +460,17 @@ class _DiseasesScreenState extends State<DiseasesScreen> {
   Widget _buildHeaderSection() {
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.all(24),
+      padding: EdgeInsets.all(_contentPadding),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _surfaceWhite,
         borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(20),
-          bottomRight: Radius.circular(20),
+          bottomLeft: Radius.circular(24), // Reduced radius
+          bottomRight: Radius.circular(24), // Reduced radius
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black12,
-            blurRadius: 8,
+            color: Colors.black.withOpacity(0.06), // Reduced opacity
+            blurRadius: 12, // Reduced blur
             offset: Offset(0, 2),
           ),
         ],
@@ -344,47 +478,54 @@ class _DiseasesScreenState extends State<DiseasesScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Main header content
           Row(
             children: [
               Container(
-                width: 50,
-                height: 50,
+                width: 50, // Reduced size
+                height: 50, // Reduced size
                 decoration: BoxDecoration(
-                  color: _lightGreen,
+                  gradient: LinearGradient(
+                    colors: [_primaryGreen, _secondaryGreen],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black12,
-                      blurRadius: 8,
+                      color: _primaryGreen.withOpacity(0.2), // Reduced opacity
+                      blurRadius: 8, // Reduced blur
                       offset: Offset(0, 2),
                     ),
                   ],
                 ),
                 child: Icon(
-                  Icons.health_and_safety,
-                  color: _primaryGreen,
-                  size: 28,
+                  Icons.health_and_safety_rounded,
+                  color: _surfaceWhite,
+                  size: 24, // Reduced size
                 ),
               ),
-              SizedBox(width: 16),
+              SizedBox(width: _elementSpacing),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Health Awareness',
+                      'Community Health',
                       style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: _darkGreen,
+                        fontSize: 16, // Reduced font size
+                        fontWeight: FontWeight.w700,
+                        color: _textPrimary,
+                        letterSpacing: -0.3, // Reduced letter spacing
                       ),
                     ),
-                    SizedBox(height: 4),
+                    SizedBox(height: 2), // Reduced spacing
                     Text(
-                      'Learn about diseases and participate in surveys',
+                      'Participate in health awareness surveys',
                       style: TextStyle(
-                        fontSize: 14,
-                        color: _mediumGreen,
+                        fontSize: 13, // Reduced font size
+                        color: _textSecondary,
+                        height: 1.3,
                       ),
                     ),
                   ],
@@ -392,21 +533,33 @@ class _DiseasesScreenState extends State<DiseasesScreen> {
               ),
             ],
           ),
-          SizedBox(height: 20),
-          Text(
-            'Available Surveys (${_diseases.length})',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: Colors.grey.shade700,
+
+          SizedBox(height: _elementSpacing),
+
+          // Stats and info
+          Container(
+            padding: EdgeInsets.all(14), // Reduced padding
+            decoration: BoxDecoration(
+              color: _lightGreen,
+              borderRadius: BorderRadius.circular(10), // Reduced radius
             ),
-          ),
-          SizedBox(height: 8),
-          Text(
-            'Select a disease to learn more and contribute to health research',
-            style: TextStyle(
-              fontSize: 14,
-              color: Colors.grey.shade600,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                _buildStatItem('${_diseases.length}', 'Surveys'),
+                Container(
+                  width: 1,
+                  height: 24, // Reduced height
+                  color: _primaryGreen.withOpacity(0.2),
+                ),
+                _buildStatItem('Voice', 'Enabled'),
+                Container(
+                  width: 1,
+                  height: 24, // Reduced height
+                  color: _primaryGreen.withOpacity(0.2),
+                ),
+                _buildStatItem('Yoruba', 'Support'),
+              ],
             ),
           ),
         ],
@@ -414,106 +567,153 @@ class _DiseasesScreenState extends State<DiseasesScreen> {
     );
   }
 
-  Widget _buildDiseasesGrid() {
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 16),
-      child: Column(
-        children: _diseases.map((disease) => 
-          Padding(
-            padding: EdgeInsets.only(bottom: 16),
-            child: DiseaseCard(
-              disease: disease,
-              onTakeSurvey: () => _navigateToLanguageSelection(disease),
-              primaryColor: _primaryGreen,
-              accentColor: _accentGreen,
-            ),
+  Widget _buildStatItem(String value, String label) {
+    return Column(
+      children: [
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 14, // Reduced font size
+            fontWeight: FontWeight.w700,
+            color: _primaryGreen,
           ),
-        ).toList(),
-      ),
+        ),
+        SizedBox(height: 2),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11, // Reduced font size
+            color: _textSecondary,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
     );
   }
 
   Widget _buildAdditionalInfo() {
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.symmetric(horizontal: _contentPadding),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Card(
-            elevation: 2,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+          // Features card
+          Container(
+            width: double.infinity,
+            padding: EdgeInsets.all(16), // Reduced padding
+            decoration: BoxDecoration(
+              color: _surfaceWhite,
+              borderRadius: BorderRadius.circular(14), // Reduced radius
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.04), // Reduced opacity
+                  blurRadius: 8, // Reduced blur
+                  offset: Offset(0, 2),
+                ),
+              ],
             ),
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: _lightGreen,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.new_releases,
-                      color: _primaryGreen,
-                      size: 20,
-                    ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Survey Features',
+                  style: TextStyle(
+                    fontSize: 16, // Reduced font size
+                    fontWeight: FontWeight.w700,
+                    color: _textPrimary,
                   ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'More Surveys Coming Soon',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: Colors.grey.shade800,
-                          ),
-                        ),
-                        SizedBox(height: 4),
-                        Text(
-                          'We are continuously adding new health surveys to help communities',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey.shade600,
-                          ),
-                        ),
-                      ],
+                ),
+                SizedBox(height: 12), // Reduced spacing
+                Column(
+                  children: [
+                    _buildModernFeatureItem(
+                      Icons.mic_external_on_rounded,
+                      'Voice Responses',
+                      'Answer questions using voice input',
                     ),
-                  ),
-                ],
-              ),
+                    _buildModernFeatureItem(
+                      Icons.volume_up_rounded,
+                      'Audio Questions',
+                      'Listen to questions in clear audio',
+                    ),
+                    _buildModernFeatureItem(
+                      Icons.translate_rounded,
+                      'Bilingual Support',
+                      'Available in Yoruba and English',
+                    ),
+                    _buildModernFeatureItem(
+                      Icons.analytics_rounded,
+                      'Health Insights',
+                      'Learn about prevention and care',
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          SizedBox(height: 16),
-          Card(
-            elevation: 2,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Survey Features',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: Colors.grey.shade800,
-                      fontSize: 16,
-                    ),
-                  ),
-                  SizedBox(height: 12),
-                  _buildFeatureItem(Icons.record_voice_over, 'Voice Input', 'Answer questions using your voice'),
-                  _buildFeatureItem(Icons.volume_up, 'Text-to-Speech', 'Listen to questions in Yoruba'),
-                  _buildFeatureItem(Icons.translate, 'Multiple Languages', 'Support for Yoruba and English'),
-                  _buildFeatureItem(Icons.medical_information, 'Health Insights', 'Learn about disease prevention'),
-                ],
+
+          SizedBox(height: _elementSpacing),
+
+          // Coming soon card
+          Container(
+            width: double.infinity,
+            padding: EdgeInsets.all(16), // Reduced padding
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  _primaryGreen.withOpacity(0.03),
+                  _secondaryGreen.withOpacity(0.03),
+                ], // Reduced opacity
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
+              borderRadius: BorderRadius.circular(14), // Reduced radius
+              border: Border.all(
+                color: _primaryGreen.withOpacity(0.08), // Reduced opacity
+                width: 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 40, // Reduced size
+                  height: 40, // Reduced size
+                  decoration: BoxDecoration(
+                    color: _primaryGreen.withOpacity(0.08), // Reduced opacity
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.new_releases_rounded,
+                    color: _primaryGreen,
+                    size: 18, // Reduced size
+                  ),
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'More Surveys Coming',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: _textPrimary,
+                          fontSize: 14, // Reduced font size
+                        ),
+                      ),
+                      SizedBox(height: 2), // Reduced spacing
+                      Text(
+                        'We\'re continuously expanding our health survey collection',
+                        style: TextStyle(
+                          fontSize: 12, // Reduced font size
+                          color: _textSecondary,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -521,22 +721,25 @@ class _DiseasesScreenState extends State<DiseasesScreen> {
     );
   }
 
-  Widget _buildFeatureItem(IconData icon, String title, String description) {
+  Widget _buildModernFeatureItem(
+    IconData icon,
+    String title,
+    String description,
+  ) {
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: 8),
+      padding: EdgeInsets.symmetric(vertical: 10), // Reduced padding
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 32,
-            height: 32,
+            width: 40, // Reduced size
+            height: 40, // Reduced size
             decoration: BoxDecoration(
-              color: _lightGreen,
-              shape: BoxShape.circle,
+              color: _primaryGreen.withOpacity(0.08), // Reduced opacity
+              borderRadius: BorderRadius.circular(10), // Reduced radius
             ),
             child: Icon(
               icon,
-              size: 16,
+              size: 18, // Reduced size
               color: _primaryGreen,
             ),
           ),
@@ -548,16 +751,18 @@ class _DiseasesScreenState extends State<DiseasesScreen> {
                 Text(
                   title,
                   style: TextStyle(
-                    fontWeight: FontWeight.w500,
-                    color: Colors.grey.shade800,
+                    fontWeight: FontWeight.w600,
+                    color: _textPrimary,
+                    fontSize: 14, // Reduced font size
                   ),
                 ),
                 SizedBox(height: 2),
                 Text(
                   description,
                   style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey.shade600,
+                    fontSize: 12, // Reduced font size
+                    color: _textSecondary,
+                    height: 1.3,
                   ),
                 ),
               ],

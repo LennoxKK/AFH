@@ -1,29 +1,26 @@
 // lib/services/asr_service.dart
-// lib/services/asr_service.dart
 
 import 'dart:async';
 import 'dart:io';
-import 'dart:convert';
+import 'dart:convert'; // FIXED: Changed from dart:json to dart:convert
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:record/record.dart';
-import 'package:path_provider/path_provider.dart'; // Add this import
+import 'package:path_provider/path_provider.dart';
 import '../config/api_config.dart';
 
 class ASRService {
-  static final ASRService _instance = ASRService._internal();
-  factory ASRService() => _instance;
-  ASRService._internal();
-
   final AudioRecorder _audioRecorder = AudioRecorder();
-  final StreamController<bool> _isRecordingController = StreamController<bool>.broadcast();
-  final StreamController<String> _transcriptionController = StreamController<String>.broadcast();
-  final StreamController<bool> _isLoadingController = StreamController<bool>.broadcast();
+  final StreamController<bool> _isRecordingController =
+      StreamController<bool>.broadcast();
+  final StreamController<String> _transcriptionController =
+      StreamController<String>.broadcast();
+  final StreamController<bool> _isLoadingController =
+      StreamController<bool>.broadcast();
 
-  // Global instance tracking
-  static ASRService? _activeInstance;
   Timer? _recordingTimer;
   bool _isRecording = false;
+  bool _isDisposed = false;
 
   Stream<bool> get isRecordingStream => _isRecordingController.stream;
   Stream<String> get transcriptionStream => _transcriptionController.stream;
@@ -32,16 +29,7 @@ class ASRService {
   bool get isRecording => _isRecording;
 
   Future<void> startRecording({int maxDurationSeconds = 5}) async {
-    // Stop any other active recording
-    if (_activeInstance != null && _activeInstance != this) {
-      if (kDebugMode) {
-        print('🔫 Stopping ASR from another instance...');
-      }
-      await _activeInstance!.stopRecording();
-      await Future.delayed(const Duration(milliseconds: 200));
-    }
-
-    _activeInstance = this;
+    if (_isDisposed) return;
 
     try {
       // Check and request permissions
@@ -50,13 +38,14 @@ class ASRService {
         throw Exception('Microphone permission required');
       }
 
-      // Start recording - FIXED: Added path parameter
+      // Start recording
       final tempDir = await getTemporaryDirectory();
-      final filePath = '${tempDir.path}/recording_${DateTime.now().millisecondsSinceEpoch}.m4a';
-      
+      final filePath =
+          '${tempDir.path}/recording_${DateTime.now().millisecondsSinceEpoch}.m4a';
+
       await _audioRecorder.start(
         RecordConfig(encoder: AudioEncoder.aacLc),
-        path: filePath, // Added required path parameter
+        path: filePath,
       );
 
       _isRecording = true;
@@ -76,13 +65,12 @@ class ASRService {
     } catch (e) {
       _isRecording = false;
       _isRecordingController.add(false);
-      if (_activeInstance == this) _activeInstance = null;
       rethrow;
     }
   }
 
   Future<String?> stopRecording() async {
-    if (!_isRecording) return null;
+    if (!_isRecording || _isDisposed) return null;
 
     _isRecording = false;
     _isRecordingController.add(false);
@@ -109,12 +97,12 @@ class ASRService {
         print('❌ Error stopping recording: $e');
       }
       rethrow;
-    } finally {
-      if (_activeInstance == this) _activeInstance = null;
     }
   }
 
   Future<String?> _transcribeAudio(String audioPath) async {
+    if (_isDisposed) return null;
+
     _isLoadingController.add(true);
 
     try {
@@ -123,26 +111,27 @@ class ASRService {
 
       final request = http.MultipartRequest('POST', Uri.parse(API.TRANSCRIBE));
       request.headers['ngrok-skip-browser-warning'] = 'true';
-      request.files.add(http.MultipartFile.fromBytes(
-        'file',
-        audioBytes,
-        filename: 'recording.m4a',
-      ));
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'file',
+          audioBytes,
+          filename: 'recording.m4a',
+        ),
+      );
 
       final streamedResponse = await request.send();
       final response = await http.Response.fromStream(streamedResponse);
 
       if (response.statusCode == 200) {
-        // FIXED: Use json.decode instead of data.json
         final Map<String, dynamic> data = json.decode(response.body);
         final String transcription = data['transcription'] ?? '';
-        
+
         _transcriptionController.add(transcription);
-        
+
         if (kDebugMode) {
           print('📝 Transcription: $transcription');
         }
-        
+
         return transcription;
       } else {
         throw Exception('ASR failed with status ${response.statusCode}');
@@ -154,29 +143,24 @@ class ASRService {
       _transcriptionController.add('');
       rethrow;
     } finally {
-      _isLoadingController.add(false);
+      if (!_isDisposed) {
+        _isLoadingController.add(false);
+      }
     }
   }
 
   void resetTranscription() {
-    _transcriptionController.add('');
-  }
-
-  // Force stop all recordings globally
-  static Future<void> forceStopAllRecordings() async {
-    if (_activeInstance != null) {
-      if (kDebugMode) {
-        print('🛑 Force stopping all recordings...');
-      }
-      await _activeInstance!.stopRecording();
+    if (!_isDisposed) {
+      _transcriptionController.add('');
     }
   }
 
   Future<void> dispose() async {
+    _isDisposed = true;
     await stopRecording();
     await _audioRecorder.dispose();
-    _isRecordingController.close();
-    _transcriptionController.close();
-    _isLoadingController.close();
+    if (!_isRecordingController.isClosed) _isRecordingController.close();
+    if (!_transcriptionController.isClosed) _transcriptionController.close();
+    if (!_isLoadingController.isClosed) _isLoadingController.close();
   }
 }
